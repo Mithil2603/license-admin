@@ -57,11 +57,13 @@ test('Netlify Functions + Blobs Core: roles, RSA-PSS key issuing, and /api/regis
   try {
     const mem = new Map();
     const getStore = () => ({
-      async getJSON(k) {
-        return mem.has(k) ? JSON.parse(JSON.stringify(mem.get(k))) : null;
+      async get(k, opts = {}) {
+        if (!mem.has(k)) return null;
+        const val = mem.get(k);
+        return opts.type === 'json' ? JSON.parse(val) : val;
       },
       async setJSON(k, v) {
-        mem.set(k, JSON.parse(JSON.stringify(v)));
+        mem.set(k, JSON.stringify(v));
       },
     });
     const makeReq = (urlPath, { method = 'GET', body, cookie = '' } = {}) => ({

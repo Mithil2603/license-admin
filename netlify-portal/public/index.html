@@ -196,8 +196,16 @@
     }
 
     async function checkAuthAndBoot() {
+      const errEl = document.getElementById('authErr');
       const res = await fetch('/api/auth/me');
       const data = await res.json();
+      if (!res.ok) {
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('authView').classList.remove('hidden');
+        errEl.textContent = data.error || 'Failed to check portal setup status.';
+        errEl.classList.remove('hidden');
+        return;
+      }
       setupMode = Boolean(data.needsSetup);
       currentUser = data.user || null;
 

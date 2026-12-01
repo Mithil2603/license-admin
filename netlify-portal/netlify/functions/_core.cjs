@@ -111,7 +111,7 @@ function createHandler({ getStore }) {
     if (process.env.LICENSE_PORTAL_SECRET) {
       return process.env.LICENSE_PORTAL_SECRET;
     }
-    const saved = await store.getJSON('portal-secret');
+    const saved = await store.get('portal-secret', { type: 'json' });
     if (saved && saved.secret) return saved.secret;
     const secret = crypto.randomBytes(32).toString('hex');
     await store.setJSON('portal-secret', { secret });
@@ -119,7 +119,7 @@ function createHandler({ getStore }) {
   }
 
   async function readUsers(store) {
-    const data = await store.getJSON('portal-users');
+    const data = await store.get('portal-users', { type: 'json' });
     return data && Array.isArray(data.users) ? data : { users: [] };
   }
 
@@ -128,7 +128,7 @@ function createHandler({ getStore }) {
   }
 
   async function readLicenses(store) {
-    const data = await store.getJSON('issued-keys');
+    const data = await store.get('issued-keys', { type: 'json' });
     return data && Array.isArray(data.licenses) ? data : { licenses: [] };
   }
 
