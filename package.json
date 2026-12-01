@@ -1,0 +1,15 @@
+{
+  "name": "security-agency-license-admin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Private Owner & Support licensing CLI, local portal, and Netlify portal",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "keygen": "node keygen.js",
+    "issue": "node issue.js",
+    "portal": "node portal.js",
+    "test": "node --test test/portal.test.js"
+  }
+}

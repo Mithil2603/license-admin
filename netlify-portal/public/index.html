@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Security Agency SaaS — Shared License Portal</title>
+  <style>
+    :root { --bg:#0f172a; --card:#1e293b; --muted:#94a3b8; --text:#f8fafc; --accent:#14b8a6; --danger:#ef4444; --border:#334155; }
+    * { box-sizing:border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:24px; }
+    .wrap { max-width:1120px; margin:0 auto; display:grid; gap:20px; }
+    .auth-box { max-width:430px; margin:48px auto; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
+    h1 { margin:0 0 6px; font-size:21px; }
+    h2 { margin:0 0 14px; font-size:16px; color:#e2e8f0; }
+    p.sub { margin:0; color:var(--muted); font-size:13px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:12px; }
+    label { display:block; font-size:12px; color:var(--muted); margin-bottom:4px; }
+    input, select, textarea { width:100%; background:#0f172a; border:1px solid var(--border); border-radius:8px; color:var(--text); padding:9px 11px; font-size:13px; }
+    button { background:var(--accent); color:#042f2e; font-weight:600; border:0; border-radius:8px; padding:9px 14px; cursor:pointer; font-size:13px; }
+    button.sec { background:#334155; color:#f8fafc; }
+    button.danger { background:var(--danger); color:#fff; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .badge { display:inline-block; padding:3px 9px; border-radius:999px; font-size:11px; font-weight:600; }
+    .ok { background:#064e3b; color:#6ee7b7; }
+    .warn { background:#7c2d12; color:#fdba74; }
+    .bad { background:#7f1d1d; color:#fca5a5; }
+    .role-owner { background:#134e4a; color:#5eead4; }
+    .role-support { background:#1e3a8a; color:#93c5fd; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); vertical-align:top; }
+    th { color:var(--muted); font-weight:600; font-size:12px; }
+    code { font-family: ui-monospace, Consolas, monospace; font-size:11px; background:#0f172a; padding:2px 6px; border-radius:5px; }
+    .keybox { width:100%; font-family: ui-monospace, Consolas, monospace; font-size:11px; min-height:76px; margin-top:10px; }
+    .err { color:#fca5a5; font-size:13px; margin-top:8px; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <!-- Setup / Login Screen -->
+  <div id="authView" class="auth-box card hidden">
+    <h1 id="authTitle">License Portal Login</h1>
+    <p id="authSub" class="sub" style="margin-bottom:16px">Sign in with your Owner or Support credentials.</p>
+    <form id="authForm" onsubmit="submitAuth(event)">
+      <div style="margin-bottom:12px">
+        <label>Username</label>
+        <input name="username" required autocomplete="username" placeholder="e.g. admin or support1" />
+      </div>
+      <div style="margin-bottom:14px">
+        <label>Password</label>
+        <input name="password" type="password" required minlength="6" autocomplete="current-password" placeholder="At least 6 characters" />
+      </div>
+      <button type="submit" style="width:100%" id="authBtn">Sign In</button>
+      <div id="authErr" class="err hidden"></div>
+    </form>
+  </div>
+
+  <!-- Main Authenticated Portal -->
+  <div id="appView" class="wrap hidden">
+    <div class="card row">
+      <div>
+        <h1>SaaS &amp; Desktop License Portal</h1>
+        <p class="sub">Centralized key issuing for Owner &amp; Support — private keys stay off client .exe builds.</p>
+      </div>
+      <div class="row">
+        <span id="userBadge" class="badge role-support"></span>
+        <span id="keyStatus" class="badge warn">Checking keypair...</span>
+        <button id="keygenBtn" class="sec owner-only hidden" onclick="ensureKeypair(false)">Init / Sync Public Key</button>
+        <button class="sec" onclick="downloadRegistry()">Registry JSON</button>
+        <button class="sec" onclick="logout()">Logout</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Issue New License Key</h2>
+      <form id="issueForm" onsubmit="issueKey(event)">
+        <div class="grid">
+          <div>
+            <label>Company / Client Name *</label>
+            <input name="company" required placeholder="e.g. Apex Security Services" />
+          </div>
+          <div>
+            <label>Hardware ID (* = Any PC / SaaS)</label>
+            <input name="hwid" value="*" placeholder="* or 16-char HWID from client" />
+          </div>
+          <div>
+            <label>Validity</label>
+            <select name="preset" id="presetSelect" onchange="toggleCustomExpiry(this.value)">
+              <option value="1y" selected>1 Year (Default Subscription)</option>
+              <option value="2y">2 Years</option>
+              <option value="30d">30 Days Trial / Demo</option>
+              <option value="custom">Custom Expiry Date</option>
+              <option value="permanent" class="owner-only">Permanent (Owner Only)</option>
+            </select>
+          </div>
+          <div id="customExpWrap" class="hidden">
+            <label>Expiry Date (YYYY-MM-DD)</label>
+            <input name="expires" type="date" />
+          </div>
+          <div>
+            <label>Max Users</label>
+            <input name="maxUsers" type="number" min="1" value="10" />
+          </div>
+          <div>
+            <label>Remote Registry URL (optional)</label>
+            <input name="registryUrl" placeholder="Auto-filled or custom HTTPS URL" />
+          </div>
+        </div>
+        <div class="row" style="margin-top:14px">
+          <input name="notes" placeholder="Notes (invoice #, contact phone/email, demo vs paid)" style="flex:1; min-width:240px" />
+          <button type="submit">Generate Signed License Key</button>
+        </div>
+      </form>
+      <div id="latestBox" class="hidden" style="margin-top:14px">
+        <div class="row">
+          <strong id="latestLabel" style="font-size:13px; color:#5eead4"></strong>
+          <button type="button" class="sec" onclick="copyText(document.getElementById('latestKey').value)">Copy Key</button>
+        </div>
+        <textarea id="latestKey" class="keybox" readonly></textarea>
+      </div>
+    </div>
+
+    <!-- Owner-Only Team Access Management -->
+    <div id="teamCard" class="card owner-only">
+      <h2>Team Access (Owner &amp; Support Accounts)</h2>
+      <p class="sub" style="margin-bottom:14px">Add your support person here so they can log in from their own browser and generate keys without ever touching your private signing key.</p>
+      <form id="addUserForm" onsubmit="addTeamUser(event)" class="row" style="margin-bottom:14px; align-items:flex-end">
+        <div style="flex:1; min-width:160px">
+          <label>Username</label>
+          <input name="username" required minlength="3" placeholder="e.g. support_raj" />
+        </div>
+        <div style="flex:1; min-width:160px">
+          <label>Password</label>
+          <input name="password" type="password" required minlength="6" placeholder="Min 6 chars" />
+        </div>
+        <div style="min-width:140px">
+          <label>Role</label>
+          <select name="role">
+            <option value="support" selected>Support (Issue &amp; Renew)</option>
+            <option value="owner">Owner (Full Admin)</option>
+          </select>
+        </div>
+        <button type="submit">Add User</button>
+      </form>
+      <table>
+        <thead>
+          <tr><th>Username</th><th>Role</th><th>Status</th><th>Last Login</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="teamRows"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <div class="row" style="margin-bottom:10px">
+        <h2 style="margin:0">Issued Keys Audit Log</h2>
+        <button class="sec" onclick="loadState()">Refresh</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>License ID / Company</th>
+            <th>Binding &amp; Creator</th>
+            <th>Issued / Expires</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    let currentUser = null;
+    let setupMode = false;
+    let licensesCache = [];
+
+    function escHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    function toggleCustomExpiry(val) {
+      document.getElementById('customExpWrap').classList.toggle('hidden', val !== 'custom');
+    }
+    async function copyText(txt) {
+      await navigator.clipboard.writeText(txt);
+      alert('License key copied to clipboard.');
+    }
+    function downloadRegistry() {
+      window.open('/api/registry', '_blank');
+    }
+
+    async function checkAuthAndBoot() {
+      const res = await fetch('/api/auth/me');
+      const data = await res.json();
+      setupMode = Boolean(data.needsSetup);
+      currentUser = data.user || null;
+
+      if (!currentUser) {
+        document.getElementById('appView').classList.add('hidden');
+        document.getElementById('authView').classList.remove('hidden');
+        document.getElementById('authTitle').textContent = setupMode ? 'Create Owner Account' : 'License Portal Login';
+        document.getElementById('authSub').textContent = setupMode
+          ? 'First-time setup: create your Owner login to protect key generation.'
+          : 'Sign in with your Owner or Support credentials.';
+        document.getElementById('authBtn').textContent = setupMode ? 'Create Owner & Enter' : 'Sign In';
+        return;
+      }
+
+      document.getElementById('authView').classList.add('hidden');
+      document.getElementById('appView').classList.remove('hidden');
+
+      const regInput = document.querySelector('#issueForm input[name="registryUrl"]');
+      if (regInput && !regInput.value && window.location.protocol === 'https:') {
+        regInput.placeholder = window.location.origin + '/api/registry';
+      }
+
+      const badge = document.getElementById('userBadge');
+      badge.textContent = currentUser.username + ' (' + currentUser.role.toUpperCase() + ')';
+      badge.className = 'badge ' + (currentUser.role === 'owner' ? 'role-owner' : 'role-support');
+
+      const isOwner = currentUser.role === 'owner';
+      document.querySelectorAll('.owner-only').forEach(el => {
+        el.classList.toggle('hidden', !isOwner);
+      });
+
+      await loadState();
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const errEl = document.getElementById('authErr');
+      errEl.classList.add('hidden');
+      const fd = new FormData(e.target);
+      const endpoint = setupMode ? '/api/auth/setup-owner' : '/api/auth/login';
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: fd.get('username'), password: fd.get('password') })
+      });
+      const data = await res.json();
+      if (!data.success) {
+        errEl.textContent = data.error || 'Authentication failed';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      e.target.reset();
+      await checkAuthAndBoot();
+    }
+
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      await checkAuthAndBoot();
+    }
+
+    async function ensureKeypair(force) {
+      const res = await fetch('/api/keygen', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force })
+      });
+      const data = await res.json();
+      if (!data.success) return alert(data.error || 'Failed');
+      alert(data.created ? 'New RSA keypair generated & embedded into src/utils/licenseKeys.js. Rebuild .exe before distributing.' : 'Keypair already exists & verifier public key synced.');
+      loadState();
+    }
+
+    async function issueKey(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const preset = fd.get('preset');
+      const body = {
+        company: fd.get('company'),
+        hwid: fd.get('hwid') || '*',
+        maxUsers: Number(fd.get('maxUsers') || 10),
+        registryUrl: fd.get('registryUrl') || '',
+        notes: fd.get('notes') || '',
+      };
+      if (preset === '1y') body.years = 1;
+      else if (preset === '2y') body.years = 2;
+      else if (preset === '30d') body.days = 30;
+      else if (preset === 'permanent') body.expires = 'permanent';
+      else if (preset === 'custom') body.expires = fd.get('expires');
+
+      const res = await fetch('/api/issue', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!data.success) return alert(data.error || 'Failed');
+      document.getElementById('latestBox').classList.remove('hidden');
+      document.getElementById('latestLabel').textContent = 'Issued ' + data.record.licenseId + ' (Expires: ' + (data.record.expiresAt || 'PERMANENT') + ')';
+      document.getElementById('latestKey').value = data.record.key;
+      loadState();
+    }
+
+    async function renewOneYear(licenseId) {
+      const res = await fetch('/api/renew', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ licenseId, years: 1 })
+      });
+      const data = await res.json();
+      if (!data.success) return alert(data.error);
+      document.getElementById('latestBox').classList.remove('hidden');
+      document.getElementById('latestLabel').textContent = 'Renewed ' + data.record.licenseId + ' -> New Expiry: ' + data.record.expiresAt;
+      document.getElementById('latestKey').value = data.record.key;
+      loadState();
+    }
+
+    async function toggleRevoke(licenseId, revoke) {
+      const res = await fetch('/api/revoke', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ licenseId, revoked: revoke })
+      });
+      const data = await res.json();
+      if (!data.success) return alert(data.error);
+      loadState();
+    }
+
+    async function addTeamUser(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const res = await fetch('/api/users', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: fd.get('username'),
+          password: fd.get('password'),
+          role: fd.get('role')
+        })
+      });
+      const data = await res.json();
+      if (!data.success) return alert(data.error || 'Failed');
+      e.target.reset();
+      loadState();
+    }
+
+    document.getElementById('teamRows').addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-user-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-user-action');
+      const username = btn.getAttribute('data-username');
+      if (action === 'toggle') {
+        const active = btn.getAttribute('data-next-active') === 'true';
+        const res = await fetch('/api/users/status', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, active })
+        });
+        const data = await res.json();
+        if (!data.success) return alert(data.error);
+        loadState();
+      } else if (action === 'resetpw') {
+        const pw = prompt('Enter new password for ' + username + ' (min 6 chars):');
+        if (!pw) return;
+        const res = await fetch('/api/users/reset-password', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username, password: pw })
+        });
+        const data = await res.json();
+        if (!data.success) return alert(data.error);
+        alert('Password updated.');
+      }
+    });
+
+    document.getElementById('rows').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const action = btn.getAttribute('data-action');
+      const id = btn.getAttribute('data-id');
+      const item = licensesCache.find(l => l.licenseId === id);
+      if (action === 'copy' && item) copyText(item.key);
+      else if (action === 'renew') renewOneYear(id);
+      else if (action === 'revoke') toggleRevoke(id, true);
+      else if (action === 'unrevoke') toggleRevoke(id, false);
+    });
+
+    async function loadState() {
+      const res = await fetch('/api/state');
+      if (res.status === 401) return checkAuthAndBoot();
+      const data = await res.json();
+      licensesCache = Array.isArray(data.licenses) ? data.licenses : [];
+      const badge = document.getElementById('keyStatus');
+      badge.textContent = data.hasKeypair ? 'RSA Signing Key Ready' : 'Missing LICENSE_PRIVATE_KEY Env Var';
+      badge.className = 'badge ' + (data.hasKeypair ? 'ok' : 'bad');
+
+      const isOwner = currentUser?.role === 'owner';
+      const keygenBtn = document.getElementById('keygenBtn');
+      if (keygenBtn) {
+        keygenBtn.classList.toggle('hidden', !(isOwner && data.canKeygen));
+      }
+
+      if (isOwner && Array.isArray(data.users)) {
+        document.getElementById('teamRows').innerHTML = data.users.map(u => {
+          const uname = escHtml(u.username);
+          return '<tr>' +
+            '<td><strong>' + uname + '</strong></td>' +
+            '<td><span class="badge ' + (u.role === 'owner' ? 'role-owner' : 'role-support') + '">' + escHtml(u.role) + '</span></td>' +
+            '<td><span class="badge ' + (u.active ? 'ok' : 'bad') + '">' + (u.active ? 'Active' : 'Disabled') + '</span></td>' +
+            '<td><small style="color:#94a3b8">' + escHtml(u.lastLoginAt ? u.lastLoginAt.slice(0, 16).replace('T', ' ') : 'Never') + '</small></td>' +
+            '<td style="display:flex;gap:6px;flex-wrap:wrap">' +
+              '<button type="button" class="sec" data-user-action="resetpw" data-username="' + uname + '">Reset PW</button>' +
+              '<button type="button" class="' + (u.active ? 'danger' : 'sec') + '" data-user-action="toggle" data-username="' + uname + '" data-next-active="' + (!u.active) + '">' + (u.active ? 'Disable' : 'Enable') + '</button>' +
+            '</td>' +
+          '</tr>';
+        }).join('');
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const tbody = document.getElementById('rows');
+      tbody.innerHTML = licensesCache.map(l => {
+        const expired = l.expiresAt && l.expiresAt < today;
+        const statusBadge = l.revoked
+          ? '<span class="badge bad">Revoked</span>'
+          : expired
+            ? '<span class="badge warn">Expired</span>'
+            : '<span class="badge ok">Active</span>';
+        const lid = escHtml(l.licenseId);
+        return '<tr>' +
+          '<td><strong>' + escHtml(l.company) + '</strong><br/><code>' + lid + '</code>' + (l.notes ? '<br/><small style="color:#94a3b8">' + escHtml(l.notes) + '</small>' : '') + '</td>' +
+          '<td><code>' + escHtml(l.hwid || '*') + '</code><br/><small style="color:#94a3b8">Users: ' + escHtml(l.maxUsers) + ' · By: <strong>' + escHtml(l.issuedBy || 'owner') + '</strong></small></td>' +
+          '<td>Issued: ' + escHtml(l.issuedAt) + '<br/>Expires: <strong>' + escHtml(l.expiresAt || 'PERMANENT') + '</strong></td>' +
+          '<td>' + statusBadge + '</td>' +
+          '<td style="display:flex;gap:6px;flex-wrap:wrap">' +
+            '<button type="button" class="sec" data-action="copy" data-id="' + lid + '">Copy</button>' +
+            '<button type="button" data-action="renew" data-id="' + lid + '">+1 Year</button>' +
+            (isOwner
+              ? (l.revoked
+                  ? '<button type="button" class="sec" data-action="unrevoke" data-id="' + lid + '">Unrevoke</button>'
+                  : '<button type="button" class="danger" data-action="revoke" data-id="' + lid + '">Revoke</button>')
+              : '') +
+          '</td>' +
+        '</tr>';
+      }).join('') || '<tr><td colspan="5" style="color:#94a3b8">No licenses issued yet.</td></tr>';
+    }
+
+    checkAuthAndBoot();
+  </script>
+</body>
+</html>

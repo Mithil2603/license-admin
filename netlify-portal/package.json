@@ -1,0 +1,12 @@
+{
+  "name": "security-agency-license-portal",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Standalone Netlify-hosted Owner & Support license key portal",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^8.1.2"
+  }
+}

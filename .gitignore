@@ -1,0 +1,18 @@
+# Private keys, issued logs & local portal user credentials (NEVER commit!)
+keys/
+*.pem
+*.key
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# Dependencies & Netlify build/local state
+node_modules/
+netlify-portal/node_modules/
+netlify-portal/.netlify/
+.netlify/
+
+# Logs
+*.log
