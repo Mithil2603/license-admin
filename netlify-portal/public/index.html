@@ -103,8 +103,8 @@
             <input name="maxUsers" type="number" min="1" value="10" />
           </div>
           <div>
-            <label>Remote Registry URL (optional)</label>
-            <input name="registryUrl" placeholder="Auto-filled or custom HTTPS URL" />
+            <label>Remote Registry URL (optional — clear for offline-only)</label>
+            <input name="registryUrl" placeholder="Leave blank for offline-only key" />
           </div>
         </div>
         <div class="row" style="margin-top:14px">
@@ -225,7 +225,7 @@
 
       const regInput = document.querySelector('#issueForm input[name="registryUrl"]');
       if (regInput && !regInput.value && window.location.protocol === 'https:') {
-        regInput.placeholder = window.location.origin + '/api/registry';
+        regInput.value = window.location.origin + '/api/registry';
       }
 
       const badge = document.getElementById('userBadge');
